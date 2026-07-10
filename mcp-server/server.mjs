@@ -21,41 +21,91 @@ const REQUEST_TIMEOUT_MS = +(process.env.FALLRELAY_TIMEOUT_MS || 120000);
 // -------- WS bridge: one browser tab provides the actual inference --------
 let activeBrowser = null;            // current ws connection to browser
 let browserModel = null;
-const pending = new Map();           // id -> { resolve, reject, timer }
+const pending = new Map();           // id -> { resolve, reject, timer, clientWs? }
+const clients = new Set();           // arbitrary client connections (bash, etc.) — request injectors
 
 const wss = new WebSocketServer({ port: PORT, path: '/relay' });
 wss.on('connection', (ws) => {
-  if (activeBrowser) {
-    try { activeBrowser.close(1000, 'replaced by new browser'); } catch {}
-  }
-  activeBrowser = ws;
-  process.stderr.write(`[fallrelay] browser connected on :${PORT}\n`);
+  // we don't know yet if this is a browser or a client — wait for hello, or
+  // infer from message kind. default-treat as "unknown" until first message.
+  let role = null; // 'browser' | 'client'
 
   ws.on('message', (data) => {
     let msg;
     try { msg = JSON.parse(data.toString()); } catch { return; }
+
+    // role determination on first message
+    if (!role) {
+      if (msg.kind === 'hello') {
+        role = (msg.tool === 'fallrelay-client') ? 'client' : 'browser';
+      } else if (msg.kind === 'request') {
+        role = 'client';
+      } else if (msg.kind === 'response') {
+        role = 'browser';
+      }
+      if (role === 'browser') {
+        if (activeBrowser && activeBrowser !== ws) {
+          try { activeBrowser.close(1000, 'replaced by new browser'); } catch {}
+        }
+        activeBrowser = ws;
+        process.stderr.write(`[fallrelay] browser connected on :${PORT}\n`);
+      } else if (role === 'client') {
+        clients.add(ws);
+        process.stderr.write(`[fallrelay] client connected (${clients.size} active)\n`);
+      }
+    }
+
     if (msg.kind === 'hello') {
-      browserModel = msg.model || null;
-      process.stderr.write(`[fallrelay] browser model: ${browserModel}\n`);
+      if (role === 'browser') {
+        browserModel = msg.model || null;
+        process.stderr.write(`[fallrelay] browser model: ${browserModel}\n`);
+      }
       return;
     }
+
+    if (msg.kind === 'request') {
+      // client → forward to browser
+      if (!activeBrowser) {
+        try { ws.send(JSON.stringify({ kind: 'response', id: msg.id, ok: false, error: 'no browser connected' })); } catch {}
+        return;
+      }
+      pending.set(msg.id, { clientWs: ws });
+      try { activeBrowser.send(JSON.stringify(msg)); } catch (e) {
+        try { ws.send(JSON.stringify({ kind: 'response', id: msg.id, ok: false, error: 'browser send failed: ' + e.message })); } catch {}
+        pending.delete(msg.id);
+      }
+      return;
+    }
+
     if (msg.kind === 'response') {
+      // browser → forward to the originating client, or resolve in-process MCP promise
       const p = pending.get(msg.id);
       if (!p) return;
-      clearTimeout(p.timer);
       pending.delete(msg.id);
-      if (msg.ok) p.resolve(msg);
-      else p.reject(new Error(msg.error || 'browser error'));
+      if (p.clientWs) {
+        try { p.clientWs.send(JSON.stringify(msg)); } catch {}
+      } else if (p.resolve) {
+        clearTimeout(p.timer);
+        if (msg.ok) p.resolve(msg);
+        else p.reject(new Error(msg.error || 'browser error'));
+      }
     }
   });
+
   ws.on('close', () => {
-    if (activeBrowser === ws) { activeBrowser = null; browserModel = null; }
-    process.stderr.write(`[fallrelay] browser disconnected\n`);
-    // reject any pending requests
-    for (const [id, p] of pending) {
-      clearTimeout(p.timer);
-      p.reject(new Error('browser disconnected'));
-      pending.delete(id);
+    if (role === 'browser' && activeBrowser === ws) {
+      activeBrowser = null; browserModel = null;
+      process.stderr.write(`[fallrelay] browser disconnected\n`);
+      // reject any pending in-process MCP requests; bash clients get a closed-channel signal naturally
+      for (const [id, p] of pending) {
+        if (p.resolve) { clearTimeout(p.timer); p.reject(new Error('browser disconnected')); pending.delete(id); }
+        else if (p.clientWs) {
+          try { p.clientWs.send(JSON.stringify({ kind:'response', id, ok:false, error:'browser disconnected mid-request' })); } catch {}
+          pending.delete(id);
+        }
+      }
+    } else if (role === 'client') {
+      clients.delete(ws);
     }
   });
 });

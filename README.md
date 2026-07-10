@@ -90,10 +90,10 @@ Rule of thumb: if Sonnet would do it in under 30 seconds and the answer fits in 
 
 ## Estimated token savings
 
-The browser KPI tile shows estimated Sonnet output cost saved (priced at $15/M output tokens × 0.79 GBP). A typical day of Claude Code with FallRelay handling routine subagent calls:
+The browser KPI tile shows estimated Sonnet output cost saved (priced at TBA/M output tokens × 0.79 GBP). A typical day of Claude Code with FallRelay handling routine subagent calls:
 
 - 100 calls × 300 tokens output each = 30k tokens
-- 30k × $15/M × 0.79 = **~£0.36 per day** in saved Sonnet output costs
+- 30k × TBA/M × 0.79 = **~TBA per day** in saved Sonnet output costs
 - More importantly: those 30k tokens don't count toward your 5hr quota window. Subagent-heavy days that used to bounce off the limit now don't.
 
 ---

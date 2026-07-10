@@ -74,7 +74,7 @@ footer{padding:20px;text-align:center;color:var(--brass);font-family:'IBM Plex M
     <div class="kpi">
       <div class="kpi-tile"><div class="v" id="kpiCalls">0</div><div class="k">total calls</div></div>
       <div class="kpi-tile"><div class="v" id="kpiTokens">0</div><div class="k">tokens generated</div></div>
-      <div class="kpi-tile"><div class="v" id="kpiSaved">£0.00</div><div class="k">est sonnet cost saved</div></div>
+      <div class="kpi-tile"><div class="v" id="kpiSaved">TBA</div><div class="k">est sonnet cost saved</div></div>
       <div class="kpi-tile"><div class="v" id="kpiLatency">—</div><div class="k">avg latency ms</div></div>
     </div>
   </div>
@@ -165,7 +165,7 @@ const state = {
 };
 
 // ---------- estimate sonnet cost saved ----------
-// Claude Sonnet 4.5: ~$3 input / $15 output per 1M tokens
+// Claude Sonnet 4.5: ~TBA input / TBA output per 1M tokens
 const SONNET_OUTPUT_USD_PER_TOKEN = 15 / 1_000_000;
 const USD_TO_GBP = 0.79;
 function updateKPIs() {

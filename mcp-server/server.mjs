@@ -24,7 +24,9 @@ let browserModel = null;
 const pending = new Map();           // id -> { resolve, reject, timer, clientWs? }
 const clients = new Set();           // arbitrary client connections (bash, etc.) — request injectors
 
-const wss = new WebSocketServer({ port: PORT, path: '/relay' });
+// bound to this machine only: the browser tab and local clients connect through localhost, and nothing on the network
+// can reach the relay (or the model behind it)
+const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT, path: '/relay' });
 wss.on('connection', (ws) => {
   // we don't know yet if this is a browser or a client — wait for hello, or
   // infer from message kind. default-treat as "unknown" until first message.
